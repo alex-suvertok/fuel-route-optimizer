@@ -1,0 +1,92 @@
+{% extends "admin/base.html" %}
+
+{% block title %}{{ title }} | {{ site_title|default:"FuelRoute Admin" }}{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+{% if result and map_config.api_key %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<style>
+  .fr-planner { max-width: 1180px; margin: 0 auto; }
+  .fr-planner h1 { margin: 0 0 .35rem; font-size: 1.6rem; font-weight: 650; }
+  .fr-planner__intro { margin: 0 0 1.25rem; color: var(--color-base-500, #64748b); }
+  .fr-panel {
+    background: var(--color-base-0, #fff);
+    border: 1px solid var(--color-base-200, #e2e8f0);
+    border-radius: .75rem;
+    padding: 1.15rem 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+  .fr-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+  .fr-field label { display: block; margin-bottom: .4rem; font-weight: 600; }
+  .fr-field input {
+    width: 100%; box-sizing: border-box; padding: .6rem .7rem;
+    border: 1px solid var(--color-base-300, #cbd5e1); border-radius: .5rem;
+    background: var(--color-base-0, #fff); color: inherit;
+  }
+  .fr-field__errors { color: #b91c1c; font-size: .85rem; margin-top: .35rem; }
+  .fr-actions { display: flex; align-items: center; gap: .75rem; margin-top: 1rem; }
+  .fr-button {
+    border: 0; border-radius: .55rem; padding: .65rem 1.1rem;
+    background: var(--color-primary-600, #2563eb); color: #fff;
+    font-weight: 650; cursor: pointer;
+  }
+  .fr-button[disabled] { opacity: .7; cursor: progress; }
+  .fr-error {
+    border: 1px solid #fecaca; background: #fef2f2; color: #991b1b;
+    padding: .75rem 1rem; border-radius: .6rem; margin-bottom: 1rem;
+  }
+  @media (max-width: 700px) { .fr-panel { padding: 1rem; } }
+</style>
+
+<div class="fr-planner">
+  <h1>Route Planner</h1>
+  <p class="fr-planner__intro">Enter a location string or coordinates as <code>lat, lon</code>. Successful calculations are saved and opened from Saved Routes.</p>
+
+  {% if error_message %}
+  <div class="fr-error" role="alert">{{ error_message }}</div>
+  {% endif %}
+
+  <form class="fr-panel fr-route-form" method="post" novalidate>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="fr-form-grid">
+      <div class="fr-field">
+        <label for="{{ form.start.id_for_label }}">{{ form.start.label }}</label>
+        {{ form.start }}
+        {% for error in form.start.errors %}<div class="fr-field__errors">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="fr-field">
+        <label for="{{ form.finish.id_for_label }}">{{ form.finish.label }}</label>
+        {{ form.finish }}
+        {% for error in form.finish.errors %}<div class="fr-field__errors">{{ error }}</div>{% endfor %}
+      </div>
+    </div>
+    <div class="fr-actions">
+      <button class="fr-button" id="fr-calculate" type="submit">Calculate Route</button>
+      <span class="fr-hint">Uses the existing route planning service and saves the result.</span>
+    </div>
+  </form>
+
+  {% if result %}
+  {% include "admin/includes/route_result.html" %}
+  {% endif %}
+</div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const form = document.querySelector(".fr-route-form");
+    const button = document.getElementById("fr-calculate");
+    if (form && button) {
+      form.addEventListener("submit", () => {
+        button.disabled = true;
+        button.textContent = "Calculating...";
+      });
+    }
+  });
+</script>
+{% endblock %}

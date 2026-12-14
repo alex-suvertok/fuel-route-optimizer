@@ -1,0 +1,69 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Dashboard | {{ site_title|default:"FuelRoute Admin" }}{% endblock %}
+
+{% block content %}
+<style>
+  .fr-dashboard { max-width: 1080px; margin: 0 auto; }
+  .fr-dashboard__header { margin-bottom: 1.5rem; }
+  .fr-dashboard__header h1 { margin: 0 0 .35rem; font-size: 1.6rem; font-weight: 650; }
+  .fr-dashboard__header p { margin: 0; color: var(--color-base-500, #64748b); }
+  .fr-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; }
+  .fr-card {
+    background: var(--color-base-0, #fff);
+    border: 1px solid var(--color-base-200, #e2e8f0);
+    border-radius: .75rem;
+    padding: 1.1rem 1.25rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  }
+  .fr-card__label { font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--color-base-500, #64748b); }
+  .fr-card__value { display: block; margin-top: .4rem; font-size: 1.7rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .fr-card__hint { margin-top: .3rem; font-size: .8rem; color: var(--color-base-500, #64748b); }
+  .fr-quick { margin-top: 1.5rem; }
+  .fr-quick__links { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .75rem; }
+  .fr-quick__link {
+    display: inline-flex; align-items: center; gap: .45rem;
+    padding: .65rem 1rem; border-radius: .6rem;
+    background: var(--color-primary-600, #2563eb); color: #fff;
+    text-decoration: none; font-weight: 600;
+  }
+  .fr-quick__link--secondary {
+    background: var(--color-base-100, #f1f5f9); color: var(--color-base-800, #1e293b);
+  }
+  .fr-quick__link:hover { opacity: .9; }
+</style>
+
+<div class="fr-dashboard">
+  <div class="fr-dashboard__header">
+    <h1>FuelRoute operations</h1>
+    <p>Manage imported stations and plan fuel-aware routes.</p>
+  </div>
+
+  <div class="fr-stat-grid">
+    <article class="fr-card">
+      <span class="fr-card__label">Total fuel stations</span>
+      <strong class="fr-card__value">{{ total_stations }}</strong>
+      <span class="fr-card__hint">One record per imported OPIS ID</span>
+    </article>
+    <article class="fr-card">
+      <span class="fr-card__label">Unique OPIS IDs</span>
+      <strong class="fr-card__value">{{ unique_opis_ids }}</strong>
+      <span class="fr-card__hint">Distinct identifiers in the database</span>
+    </article>
+    <article class="fr-card">
+      <span class="fr-card__label">Imported CSV records</span>
+      <strong class="fr-card__value">{% if csv_records is not None %}{{ csv_records }}{% else %}—{% endif %}</strong>
+      <span class="fr-card__hint">{% if csv_records is not None %}Rows in {{ csv_path }}{% else %}Source file unavailable{% endif %}</span>
+    </article>
+  </div>
+
+  <section class="fr-quick">
+    <h2>Quick navigation</h2>
+    <div class="fr-quick__links">
+      <a class="fr-quick__link" href="{% url 'admin:fuel_stations_fuelstation_changelist' %}">Fuel Stations</a>
+      <a class="fr-quick__link fr-quick__link--secondary" href="{% url 'admin:route-planner' %}">Route Planner</a>
+      <a class="fr-quick__link fr-quick__link--secondary" href="{% url 'admin:routing_savedroute_changelist' %}">Saved Routes</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

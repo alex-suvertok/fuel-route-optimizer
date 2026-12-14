@@ -1,0 +1,154 @@
+<style>
+  .fr-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .85rem; }
+  .fr-summary article {
+    border: 1px solid var(--color-base-200, #e2e8f0); border-radius: .6rem; padding: .85rem;
+  }
+  .fr-summary span { display: block; font-size: .78rem; color: var(--color-base-500, #64748b); }
+  .fr-summary strong { display: block; margin-top: .3rem; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .fr-section-title { margin: 1.5rem 0 .65rem; font-size: 1.05rem; }
+  .fr-table-wrap { overflow-x: auto; }
+  .fr-table { width: 100%; border-collapse: collapse; min-width: 720px; }
+  .fr-table th, .fr-table td { padding: .55rem .65rem; border-bottom: 1px solid var(--color-base-200, #e2e8f0); text-align: left; }
+  .fr-table th { font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; color: var(--color-base-500, #64748b); }
+  .fr-table td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #fr-route-map { height: 440px; width: 100%; border-radius: .6rem; overflow: hidden; }
+  .fr-map-notice {
+    border: 1px solid #fde68a; background: #fffbeb; color: #92400e;
+    padding: 1rem 1.1rem; border-radius: .6rem; margin-bottom: 1rem;
+  }
+  @media (max-width: 700px) { #fr-route-map { height: 320px; } }
+</style>
+
+{{ result|json_script:"route-plan-result" }}
+
+<section class="fr-panel">
+  <div class="fr-summary">
+    <article><span>Distance</span><strong>{{ result.route.distance_miles|floatformat:3 }} mi</strong></article>
+    <article><span>Estimated duration</span><strong>{{ duration_display }}</strong></article>
+    <article><span>Total fuel cost</span><strong>${{ result.fuel.total_cost|floatformat:2 }}</strong></article>
+    <article><span>Gallons purchased</span><strong>{{ result.fuel.total_gallons_purchased|floatformat:3 }}</strong></article>
+    <article><span>Remaining fuel</span><strong>{{ result.fuel.remaining_gallons|floatformat:3 }} gal</strong></article>
+    <article><span>Fuel stops</span><strong>{{ result.stops|length }}</strong></article>
+  </div>
+</section>
+
+<h2 class="fr-section-title">Fuel stops</h2>
+<div class="fr-panel fr-table-wrap">
+  <table class="fr-table">
+    <thead>
+      <tr>
+        <th>Station</th><th>Location</th><th>Price / gal</th>
+        <th>Route mile</th><th>Gallons</th><th>Stop cost</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for stop in result.stops %}
+      <tr>
+        <td>{{ stop.name }}</td>
+        <td>{{ stop.city }}{% if stop.city and stop.state %}, {% endif %}{{ stop.state }}</td>
+        <td class="num">${{ stop.price_per_gallon|floatformat:4 }}</td>
+        <td class="num">{{ stop.route_distance_miles|floatformat:3 }}</td>
+        <td class="num">{{ stop.gallons_purchased|floatformat:3 }}</td>
+        <td class="num">${{ stop.cost|floatformat:2 }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6">No fuel stops were required for this route.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2 class="fr-section-title">Route map</h2>
+{% if map_config.api_key %}
+{{ map_config|json_script:"route-planner-map-config" }}
+<div class="fr-panel"><div id="fr-route-map"></div></div>
+{% else %}
+<div class="fr-map-notice" role="status">
+  Map tiles are not configured. Set <code>GEOAPIFY_API_KEY</code> in the environment to display the route map.
+</div>
+{% endif %}
+
+<h2 class="fr-section-title">External API requests and cache</h2>
+<div class="fr-panel fr-table-wrap">
+  {% if result.request_metrics %}
+  <table class="fr-table">
+    <thead><tr><th>Metric</th><th>Count</th></tr></thead>
+    <tbody>
+      {% for key, value in result.request_metrics.items %}
+      <tr><td>{{ key }}</td><td class="num">{{ value }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>Request metrics are not available for this result.</p>
+  {% endif %}
+</div>
+
+{% if map_config.api_key %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  (() => {
+    // Defer init until layout exists: during HTML parsing the container can
+    // still measure 0x0, and Leaflet caches that size, breaking fitBounds.
+    function initRouteMap() {
+      const data = JSON.parse(document.getElementById("route-plan-result").textContent);
+      const mapConfig = JSON.parse(document.getElementById("route-planner-map-config").textContent);
+      const container = document.getElementById("fr-route-map");
+      if (!container) return;
+
+      const map = L.map(container).setView([39.0, -96.0], 4);
+      const tileUrl = `${mapConfig.tile_url}?apiKey=${encodeURIComponent(mapConfig.api_key)}`;
+      L.tileLayer(tileUrl, {
+        attribution: 'Powered by <a href="https://www.geoapify.com/" target="_blank">Geoapify</a> | &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
+        maxZoom: mapConfig.max_zoom
+      }).addTo(map);
+
+      const layers = L.layerGroup().addTo(map);
+
+      function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[ch]);
+      }
+
+      function money(value) {
+        return Number(value).toFixed(2);
+      }
+
+      const coordinates = (data.route.geometry?.coordinates || []).map(([lon, lat]) => [lat, lon]);
+      L.geoJSON(data.route.geometry, { style: { color: "#2563eb", weight: 4 } }).addTo(layers);
+
+      if (coordinates.length) {
+        L.marker(coordinates[0])
+          .bindPopup(`<b>Start:</b> ${escapeHtml(data.start.display_name)}`)
+          .addTo(layers);
+        L.marker(coordinates[coordinates.length - 1])
+          .bindPopup(`<b>Destination:</b> ${escapeHtml(data.finish.display_name)}`)
+          .addTo(layers);
+      }
+
+      for (const stop of data.stops) {
+        const popup = `<b>${escapeHtml(stop.name)}</b><br>` +
+          `Price: $${money(stop.price_per_gallon)}/gal<br>` +
+          `Buy: ${Number(stop.gallons_purchased).toFixed(3)} gal<br>` +
+          `Cost: $${money(stop.cost)}`;
+        L.marker([stop.latitude, stop.longitude]).bindPopup(popup).addTo(layers);
+      }
+
+      map.invalidateSize();
+      if (coordinates.length) {
+        map.fitBounds(coordinates, { padding: [25, 25] });
+      }
+      if (window.ResizeObserver) {
+        new ResizeObserver(() => map.invalidateSize()).observe(container);
+      }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => requestAnimationFrame(initRouteMap), { once: true });
+    } else {
+      requestAnimationFrame(initRouteMap);
+    }
+  })();
+</script>
+{% endif %}

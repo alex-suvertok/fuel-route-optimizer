@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fuel Route Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; }
+    #controls { padding: 10px; background: #f6f8fa; border-bottom: 1px solid #d0d7de; }
+    #controls input { padding: 6px; width: 180px; }
+    #controls button { padding: 6px 12px; }
+    #status { margin-left: 10px; color: #57606a; }
+    #map { height: calc(100vh - 60px); }
+  </style>
+</head>
+<body>
+  <div id="controls">
+    <label>Start <input id="start" value="New York, NY"></label>
+    <label>Finish <input id="finish" value="Miami, FL"></label>
+    <button id="plan">Plan route</button>
+    <span id="status"></span>
+  </div>
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map("map").setView([39.0, -96.0], 4);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    let layers = L.layerGroup().addTo(map);
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[ch]);
+    }
+
+    function money(value) {
+      return Number(value).toFixed(2);
+    }
+
+    async function plan() {
+      const status = document.getElementById("status");
+      status.textContent = "Planning...";
+      layers.clearLayers();
+
+      try {
+        const response = await fetch("/api/v1/routes/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            start: document.getElementById("start").value,
+            finish: document.getElementById("finish").value
+          })
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error?.message || `HTTP ${response.status}`);
+        }
+
+        const latlngs = data.route.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+        L.geoJSON(data.route.geometry, { style: { color: "#2563eb", weight: 4 } }).addTo(layers);
+
+        L.marker(latlngs[0]).bindPopup(`<b>Start:</b> ${escapeHtml(data.start.display_name)}`).addTo(layers);
+        L.marker(latlngs[latlngs.length - 1])
+          .bindPopup(`<b>Finish:</b> ${escapeHtml(data.finish.display_name)}`)
+          .addTo(layers);
+
+        for (const stop of data.stops) {
+          const popup = `<b>${escapeHtml(stop.name)}</b><br>` +
+            `Price: $${money(stop.price_per_gallon)}/gal<br>` +
+            `Buy: ${Number(stop.gallons_purchased).toFixed(3)} gal<br>` +
+            `Cost: $${money(stop.cost)}`;
+          L.marker([stop.latitude, stop.longitude]).bindPopup(popup).addTo(layers);
+        }
+
+        map.fitBounds(latlngs, { padding: [25, 25] });
+        status.textContent = `${data.stops.length} fuel stop(s), $${money(data.fuel.total_cost)} total`;
+      } catch (err) {
+        status.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    document.getElementById("plan").addEventListener("click", plan);
+  </script>
+</body>
+</html>

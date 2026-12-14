@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-fuel_route}
+      POSTGRES_USER: ${DB_USER:-fuel_route}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-fuel_route}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-fuel_route} -d ${DB_NAME:-fuel_route}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-dev-insecure-secret-key-change-me}
+      DEBUG: ${DEBUG:-true}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      DB_ENGINE: postgres
+      DB_NAME: ${DB_NAME:-fuel_route}
+      DB_USER: ${DB_USER:-fuel_route}
+      DB_PASSWORD: ${DB_PASSWORD:-fuel_route}
+      DB_HOST: db
+      DB_PORT: 5432
+      STATION_DISCOVERY_PROVIDER: ${STATION_DISCOVERY_PROVIDER:-}
+      GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:-}
+      GEOAPIFY_FUEL_CATEGORY: ${GEOAPIFY_FUEL_CATEGORY:-service.vehicle.fuel}
+      GEOAPIFY_SEARCH_BUFFER_METERS: ${GEOAPIFY_SEARCH_BUFFER_METERS:-5000}
+      GEOAPIFY_RESULT_LIMIT: ${GEOAPIFY_RESULT_LIMIT:-500}
+      GEOAPIFY_MAX_GEOMETRY_POINTS: ${GEOAPIFY_MAX_GEOMETRY_POINTS:-1000}
+      GEOAPIFY_ROUTE_SEGMENTS: ${GEOAPIFY_ROUTE_SEGMENTS:-4}
+      GEOAPIFY_CACHE_TTL_SECONDS: ${GEOAPIFY_CACHE_TTL_SECONDS:-900}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
