@@ -14,6 +14,12 @@ Django/DRF API for planning US road routes and computing cost-optimal fuel stops
 - Caching and per-process external request metrics
 - Full mocked test suite (60 tests)
 
+## Project Portfolio
+
+[Download the FuelRoute Portfolio PDF](docs/portfolio/FuelRoute_Portfolio.pdf)
+
+This English-language visual overview presents FuelRoute's architecture and functionality, including screenshots, data processing, and a real route example.
+
 ## Project layout
 
 - `config/` – Django settings/URLs
